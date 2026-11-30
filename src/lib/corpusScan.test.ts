@@ -133,7 +133,10 @@ describe('listCorpusFiles — a nested bundle is opaque (REPO_CONTENT_DISPATCH �
 
   it('a directory named like the marker declares nothing', async () => {
     const fs = fakeFs({ ...root, '/mnt/c/r/immediately.run.json/y.mdx': entry('Y') });
-    expect((await listCorpusFiles('/mnt/c', fs)).nestedBundles).toEqual([]);
+    expect(await listCorpusFiles('/mnt/c', fs)).toEqual({
+      entries: ['/mnt/c/home.mdx', '/mnt/c/r/immediately.run.json/y.mdx'],
+      nestedBundles: [],
+    });
   });
 
   it('an unreadable marker excludes its directory and warns once, naming the path', async () => {
@@ -186,6 +189,21 @@ describe('createCorpusScan — nested bundles', () => {
     h.open();
     await scan.done;
     expect(Object.keys(scan.snapshot().metadata)).toEqual(['/mnt/c/home.mdx']);
+    expect(scan.isSettled(inner)).toBe(true);
+    expect(scan.snapshot().nestedBundles).toEqual(['/mnt/c/report/']);
+  });
+
+  it('drops the failure of a priority read that failed before the listing landed', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    onTestFinished(() => warn.mockRestore());
+    const h = heldListing();
+    const readFile = (p: string, e: 'utf8') => (p === inner ? Promise.reject(new Error('EIO')) : h.fs.readFile(p, e));
+    const scan = createCorpusScan('/mnt/c', { ...h.fs, readFile }, { flushMs: 0 });
+    scan.prioritize([inner]);
+    await vi.waitFor(() => expect(scan.readFailure(inner)).toBe('EIO'));
+    h.open();
+    await scan.done;
+    expect(scan.readFailure(inner)).toBeNull();
     expect(scan.isSettled(inner)).toBe(true);
   });
 
@@ -628,7 +646,7 @@ describe('createCorpusScan — the progressive index (MDX_FROM_MOUNT_SPEC D8)', 
   it('an empty bundle completes straight from the listing', async () => {
     const scan = createCorpusScan('/mnt/c', fakeFs({ '/mnt/c/notes.txt': 'x' }));
     await scan.done;
-    expect(scan.snapshot()).toEqual({ status: 'complete', metadata: {} });
+    expect(scan.snapshot()).toEqual({ status: 'complete', metadata: {}, nestedBundles: [] });
   });
 });
 

@@ -15,6 +15,7 @@ import {
 import { isRepoLoadDispatch } from '../lib/contentRoot';
 import { isFolderKey } from '../lib/directory';
 import { queryPaths } from '../lib/wiki';
+import { useNestedBundleOf } from '../lib/nestedBundles';
 import { useEntryKey } from '../hooks/useEntryKey';
 import { useFollowLink } from '../hooks/useFollowLink';
 import { followLinkOnClick } from '../lib/navigationPolicy';
@@ -46,6 +47,10 @@ export default function WikiLink({ href = '', children, ...rest }: Props) {
   const q = useMetadataQuery(allKeysQuery);
   const keys: string[] = queryPaths(q);
   const loaded = keys.length > 0;
+
+  // R3-1406: the index leaves a nested bundle out, so a link into one is not broken. It
+  // keeps its ordinary href; the host opens the inner bundle at that address.
+  const intoNested = useNestedBundleOf(hrefTargetKey(href, currentKey)) !== null;
 
   // Normalize an in-app content href to its canonical metadata key; null for
   // external/anchor links. Handles the ABSOLUTE forms (`/content/x.mdx`,
@@ -104,7 +109,7 @@ export default function WikiLink({ href = '', children, ...rest }: Props) {
     // what an *entry* is would otherwise call it broken. Judged from the index (no fs
     // call per link) — see `isFolderKey` for what that trades away.
     const dirKey = kind === 'content' ? hrefTargetKey(href, currentKey) : null;
-    if (dirKey && loaded && isFolderKey(dirKey, keys)) {
+    if (dirKey && ((loaded && isFolderKey(dirKey, keys)) || intoNested)) {
       return (
         <Link
           href={keyToHref(dirKey) + fragment}
@@ -146,7 +151,7 @@ export default function WikiLink({ href = '', children, ...rest }: Props) {
     );
   }
 
-  const exists = !loaded || keys.includes(targetKey); // optimistic until loaded
+  const exists = !loaded || keys.includes(targetKey) || intoNested; // optimistic until loaded
   if (!exists) {
     return (
       <span className="grove-wikilink" data-state="broken" title={`No entry at ${href}`} aria-label={`No entry at ${href}`}>

@@ -28,6 +28,7 @@ import type { Frontmatter } from './frontmatter';
 import { parseFrontmatter } from './frontmatter';
 import { BUNDLE_MARKER } from './content';
 import { collectHeadings } from '@immediately-run/sdk';
+import { nestedBundleOf } from './nestedBundles';
 import { FRONTMATTER_REJECTED } from './renderMode';
 
 /** The metadata map shape the SDK hooks read (`FilesMetadata`). */
@@ -145,6 +146,8 @@ export interface CorpusScanSnapshot {
    *  existence and link resolution are right from the first render; whether a row has been
    *  READ is `isSettled`'s question, never the row's. */
   metadata: CorpusMetadata;
+  /** `CorpusListing.nestedBundles`; empty until the listing has landed. */
+  nestedBundles: readonly string[];
 }
 
 /** The part of a scan the wiki's entry gate needs. The fork packaging's index is complete
@@ -223,7 +226,7 @@ export function createCorpusScan(root: string, fs: ScanFs, opts: CorpusScanOptio
   let nested: readonly string[] = []; // known once the listing has landed
   let queue: string[] = [];
   let status: CorpusScanStatus = 'listing';
-  let snap: CorpusScanSnapshot = { status, metadata: {} };
+  let snap: CorpusScanSnapshot = { status, metadata: {}, nestedBundles: nested };
   let active = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let disposed = false;
@@ -240,7 +243,7 @@ export function createCorpusScan(root: string, fs: ScanFs, opts: CorpusScanOptio
     if (disposed) return;
     for (const key of read) settled.add(key);
     read.clear();
-    snap = { status, metadata: { ...rows } };
+    snap = { status, metadata: { ...rows }, nestedBundles: nested };
     for (const listener of [...listeners]) listener();
   };
   const schedule = (): void => {
@@ -252,7 +255,7 @@ export function createCorpusScan(root: string, fs: ScanFs, opts: CorpusScanOptio
     resolveDone();
   };
 
-  const inNestedBundle = (path: string): boolean => nested.some((dir) => path.startsWith(dir));
+  const inNestedBundle = (path: string): boolean => nestedBundleOf(path, nested) !== null;
   const readOne = async (path: string): Promise<void> => {
     try {
       const row = rowFor(await fs.readFile(path, 'utf8'));

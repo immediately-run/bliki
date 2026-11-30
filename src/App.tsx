@@ -33,6 +33,7 @@ import { ShellVocabularyContext } from './lib/shell';
 import { useOpenWikiBoot } from './hooks/useOpenWikiBoot';
 import { useShellVocabularyCapture } from './hooks/useShellVocabularyCapture';
 import { useBundleMetadata } from './hooks/useBundleMetadata';
+import { NestedBundlesContext } from './lib/nestedBundles';
 import { useContentComponents } from './hooks/useContentComponents';
 import { getContentRoot } from './lib/contentRoot';
 import { viewedDocumentForTarget, sandboxPathToKey, homeKey } from './lib/content';
@@ -161,7 +162,9 @@ export default function App() {
     // tree keeps its shape when the scan completes rather than remounting the wiki.
     return (
       <CorpusScanContext value={bundle.scan}>
-        <MetadataSource value={bundle.metadata}>{withComponents}</MetadataSource>
+        <NestedBundlesContext value={bundle.nestedBundles}>
+          <MetadataSource value={bundle.metadata}>{withComponents}</MetadataSource>
+        </NestedBundlesContext>
       </CorpusScanContext>
     );
   }
