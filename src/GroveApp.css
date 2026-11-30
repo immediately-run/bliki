@@ -739,8 +739,15 @@ button.gs-tree__row {
 .grove-meta .dot {
   color: var(--ink-3);
 }
-.grove-edit-affordance {
+.grove-entry-actions {
   margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.grove-edit-affordance,
+.grove-print-affordance {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -755,17 +762,25 @@ button.gs-tree__row {
   transition: .14s;
   border-style: solid;
 }
-.grove-edit-affordance:hover {
+.grove-edit-affordance:hover,
+.grove-print-affordance:hover {
   color: var(--ink);
   border-color: var(--accent-2);
 }
-.grove-edit-affordance svg {
+.grove-edit-affordance svg,
+.grove-print-affordance svg {
   width: 14px;
   height: 14px;
 }
-.grove-edit-affordance[data-busy="1"] {
+.grove-edit-affordance[data-busy="1"],
+.grove-print-affordance:disabled {
   opacity: .6;
   pointer-events: none;
+}
+.grove-print-refused {
+  font-family: var(--sans);
+  font-size: 12.5px;
+  color: var(--ink-2);
 }
 
 .grove-tag {
@@ -3228,4 +3243,87 @@ tr[data-kind="dir"] a.gdir__link::after {
 .grove-decl-error ul {
   margin: 0.4rem 0 0;
   padding-left: 1.2rem;
+}
+
+/* ============ PRINT ============
+   The entry as a document. On screen `.grove-root` is one viewport tall and
+   `.device__scroll` scrolls inside it, which prints as a single clipped page; here the
+   boxes between the document and the entry take their content's height. The polarity is
+   not set here: GroveWiki emits the light one while printing (`usePrinting`). */
+@media print {
+  @page {
+    margin: 14mm 16mm;
+  }
+  html,
+  body {
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+    background: #fff;
+  }
+  .grove-root[data-theme] {
+    --bg: #fff !important;
+    --panel: #fff !important;
+    --panel-2: #fff !important;
+    --ink-3: var(--ink-2) !important;
+    position: static;
+    height: auto;
+    overflow: visible;
+    background: #fff;
+  }
+  .device__scroll {
+    position: static;
+    overflow: visible;
+  }
+  .grove-root .grove-shell,
+  .grove-root .grove-shell[data-nav],
+  .grove-root .grove-page[data-layout] {
+    display: block;
+    min-height: 0;
+    max-width: none;
+    padding: 0;
+  }
+  .grove-content {
+    padding: 0;
+  }
+  .grove-prose {
+    max-width: none;
+  }
+
+  .grove-nav,
+  .grove-sidebar,
+  .grove-footer,
+  .grove-agent,
+  .grove-search,
+  .grove-drawer,
+  .grove-decl-error,
+  .grove-entry-actions,
+  .grove-backlinks,
+  .grove-root .grove-toc,
+  .grove-toc__disclosure,
+  .grove-prose .ir-heading-anchor {
+    display: none;
+  }
+
+  .grove-prose h2,
+  .grove-prose h3,
+  .grove-prose h4 {
+    break-after: avoid;
+  }
+  .grove-prose li,
+  .grove-prose tr,
+  .grove-prose img,
+  .grove-infobox {
+    break-inside: avoid;
+  }
+  .grove-prose p,
+  .grove-prose li {
+    orphans: 3;
+    widows: 3;
+  }
+  .grove-prose pre {
+    overflow: visible;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
 }

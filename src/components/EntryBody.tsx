@@ -74,6 +74,7 @@ export default function EntryBody({ entryKey }: { entryKey: string }) {
             writable={sh.writable}
             mins={mins}
             affordance={{ busy: sh.editBusy, refused: sh.editRefused, openEditor: sh.openEditor, hint: sh.editHint }}
+            printable={sh.entryKey === entryKey}
           />
         ) : (
           // Standalone (library mode): the header's affordance derives itself —
@@ -133,6 +134,7 @@ function StandaloneHeader({ entryKey, mins }: { entryKey: string; mins: number }
       writable={local.writable}
       mins={mins}
       affordance={{ busy: local.busy, refused: local.refused, openEditor: local.openEditor, hint: local.editHint }}
+      printable={false}
     />
   );
 }

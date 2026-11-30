@@ -33,6 +33,7 @@ import GroveEntry from './components/GroveEntry';
 import { resolvePalette, resolvePolarity, type Polarity } from './lib/themeSelection';
 import { preferredPolarity } from './data/themes';
 import { useDirectoryListing } from './hooks/useDirectoryListing';
+import { usePrinting } from './hooks/usePrinting';
 import { useScrollReset } from './hooks/useScrollReset';
 import { useEditAffordance } from './hooks/useEditAffordance';
 import { getContentRoot, isDispatched } from './lib/contentRoot';
@@ -188,6 +189,9 @@ export default function GroveWiki({
     preferred: preferredPolarity(theme),
   });
   const light = polarity === 'light';
+  // Paper is white: a print renders the palette's light polarity. The reader's own choice
+  // is untouched, so it returns when the print ends.
+  const printing = usePrinting();
   // Existence / 404: the whole index tells us if a followed link is dead. Layout
   // files are structure, not entries, so they're excluded here (and everywhere).
   const allKeysQuery = useCallback((fm: Record<string, any>) => Object.keys(fm).filter(isContentEntry), []);
@@ -408,7 +412,7 @@ export default function GroveWiki({
         data-vw={vw}
         data-nav={navMode}
         data-grove-theme={theme === 'default' ? undefined : theme}
-        data-theme={polarity}
+        data-theme={printing ? 'light' : polarity}
       >
         {/* R3-310: the ACTIVE theme's declared faces — the engine mints blob:
             @font-face rules (R3-315's mechanism); switching themes revokes the
