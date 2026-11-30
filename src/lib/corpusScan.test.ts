@@ -6,7 +6,7 @@ import { countTags } from './tagCloud';
 import { rowLabel } from './directory';
 import { navQuery, plainLabel, searchQuery, sidebarQuery, toSearchEntries } from './queries';
 import { resetContentRoot, setContentRoot } from './contentRoot';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync, promises as fsPromises } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -45,7 +45,7 @@ describe('listCorpusFiles', () => {
       '/mnt/c/plot/deep/x.mdx': entry('Deep'),
       '/mnt/c/notes.txt': 'not an entry',
     });
-    expect(await listCorpusFiles('/mnt/c', fs)).toEqual([
+    expect((await listCorpusFiles('/mnt/c', fs)).entries).toEqual([
       '/mnt/c/home.mdx',
       '/mnt/c/plot/deep/x.mdx',
       '/mnt/c/plot/the-rail.mdx',
@@ -56,12 +56,12 @@ describe('listCorpusFiles', () => {
     // Excluding structural files here would silently drop every layout under dispatch:
     // `layoutChainForKey` finds layouts by scanning these very keys.
     const fs = fakeFs({ '/mnt/c/_layout.mdx': entry('L'), '/mnt/c/home.mdx': entry('Home') });
-    expect(await listCorpusFiles('/mnt/c', fs)).toContain('/mnt/c/_layout.mdx');
+    expect((await listCorpusFiles('/mnt/c', fs)).entries).toContain('/mnt/c/_layout.mdx');
   });
 
   it('tolerates a missing trailing slash on the root', async () => {
     const fs = fakeFs({ '/mnt/c/home.mdx': entry('Home') });
-    expect(await listCorpusFiles('/mnt/c/', fs)).toEqual(['/mnt/c/home.mdx']);
+    expect((await listCorpusFiles('/mnt/c/', fs)).entries).toEqual(['/mnt/c/home.mdx']);
   });
 
   it('skips .git and node_modules rather than walking a whole checkout', async () => {
@@ -70,7 +70,7 @@ describe('listCorpusFiles', () => {
       '/mnt/c/.git/config.mdx': entry('nope'),
       '/mnt/c/node_modules/pkg/readme.md': entry('nope'),
     });
-    expect(await listCorpusFiles('/mnt/c', fs)).toEqual(['/mnt/c/home.mdx']);
+    expect((await listCorpusFiles('/mnt/c', fs)).entries).toEqual(['/mnt/c/home.mdx']);
   });
 
   it('does not fail the whole scan on an unreadable directory', async () => {
@@ -78,7 +78,148 @@ describe('listCorpusFiles', () => {
       { '/mnt/c/home.mdx': entry('Home'), '/mnt/c/private/x.mdx': entry('X') },
       { unreadable: ['/mnt/c/private/'] },
     );
-    expect(await listCorpusFiles('/mnt/c', fs)).toEqual(['/mnt/c/home.mdx']);
+    expect((await listCorpusFiles('/mnt/c', fs)).entries).toEqual(['/mnt/c/home.mdx']);
+  });
+});
+
+const WIKI_MARKER = '{ "opensWith": { "task": "open-wiki", "version": "1.0" }, "kind": "wiki" }';
+
+describe('listCorpusFiles — a nested bundle is opaque (REPO_CONTENT_DISPATCH §9)', () => {
+  const root = { '/mnt/c/immediately.run.json': WIKI_MARKER, '/mnt/c/home.mdx': entry('Home') };
+
+  it('lists none of a nested bundle, and the root marker does not stop the walk', async () => {
+    const fs = fakeFs({
+      ...root,
+      '/mnt/c/report/immediately.run.json': WIKI_MARKER,
+      '/mnt/c/report/home.mdx': entry('Report'),
+      '/mnt/c/report/_sections/a.mdx': entry('A'),
+      '/mnt/c/notes/x.mdx': entry('X'),
+    });
+    expect(await listCorpusFiles('/mnt/c', fs)).toEqual({
+      entries: ['/mnt/c/home.mdx', '/mnt/c/notes/x.mdx'],
+      nestedBundles: ['/mnt/c/report/'],
+    });
+  });
+
+  it('a marker two levels down excludes only its own directory', async () => {
+    const fs = fakeFs({
+      ...root,
+      '/mnt/c/a/x.mdx': entry('X'),
+      '/mnt/c/a/b/immediately.run.json': WIKI_MARKER,
+      '/mnt/c/a/b/y.mdx': entry('Y'),
+      '/mnt/c/a/bc/z.mdx': entry('Z'),
+    });
+    expect(await listCorpusFiles('/mnt/c', fs)).toEqual({
+      entries: ['/mnt/c/a/bc/z.mdx', '/mnt/c/a/x.mdx', '/mnt/c/home.mdx'],
+      nestedBundles: ['/mnt/c/a/b/'],
+    });
+  });
+
+  it.each([
+    ['an empty marker', ''],
+    ['a whitespace-only marker', ' \n'],
+  ])('%s declares nothing', async (_, text) => {
+    const fs = fakeFs({ ...root, '/mnt/c/r/immediately.run.json': text, '/mnt/c/r/x.mdx': entry('X') });
+    expect(await listCorpusFiles('/mnt/c', fs)).toEqual({
+      entries: ['/mnt/c/home.mdx', '/mnt/c/r/x.mdx'],
+      nestedBundles: [],
+    });
+  });
+
+  it('a malformed marker still declares a bundle', async () => {
+    const fs = fakeFs({ ...root, '/mnt/c/r/immediately.run.json': '{', '/mnt/c/r/x.mdx': entry('X') });
+    expect(await listCorpusFiles('/mnt/c', fs)).toEqual({ entries: ['/mnt/c/home.mdx'], nestedBundles: ['/mnt/c/r/'] });
+  });
+
+  it('a directory named like the marker declares nothing', async () => {
+    const fs = fakeFs({ ...root, '/mnt/c/r/immediately.run.json/y.mdx': entry('Y') });
+    expect((await listCorpusFiles('/mnt/c', fs)).nestedBundles).toEqual([]);
+  });
+
+  it('an unreadable marker excludes its directory and warns once, naming the path', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    onTestFinished(() => warn.mockRestore());
+    const marker = '/mnt/c/r/immediately.run.json';
+    const fs = fakeFs({ ...root, [marker]: WIKI_MARKER, '/mnt/c/r/x.mdx': entry('X') }, { unreadable: [marker] });
+    expect(await listCorpusFiles('/mnt/c', fs)).toEqual({ entries: ['/mnt/c/home.mdx'], nestedBundles: ['/mnt/c/r/'] });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]![0]).toContain(marker);
+  });
+
+  it('over the markers neumark/reports ships: the outer root hides the inner bundle, the inner root lists itself', async () => {
+    const disk = fileURLToPath(new URL('./__fixtures__/nested-bundles/', import.meta.url));
+    const nodeFs = fsPromises as unknown as ScanFs;
+    expect(await listCorpusFiles(disk, nodeFs)).toEqual({
+      entries: [`${disk}home.mdx`],
+      nestedBundles: [`${disk}startup-credits/`],
+    });
+    expect(await listCorpusFiles(`${disk}startup-credits`, nodeFs)).toEqual({
+      entries: [`${disk}startup-credits/home.mdx`],
+      nestedBundles: [],
+    });
+  });
+});
+
+describe('createCorpusScan — nested bundles', () => {
+  const inner = '/mnt/c/report/home.mdx';
+  const files = {
+    '/mnt/c/home.mdx': entry('Home'),
+    '/mnt/c/report/immediately.run.json': WIKI_MARKER,
+    [inner]: entry('Report'),
+  };
+
+  /** `files`, with the listing held until `open()`. */
+  function heldListing() {
+    const base = fakeFs(files);
+    let open!: () => void;
+    const gate = new Promise<void>((r) => (open = r));
+    const readFile = vi.fn(base.readFile);
+    const fs: ScanFs = { readdir: async (d, o) => (await gate, base.readdir(d, o)), readFile };
+    return { fs, open, readFile };
+  }
+
+  it('drops a row a priority read brought in before the listing landed', async () => {
+    const h = heldListing();
+    const scan = createCorpusScan('/mnt/c', h.fs, { flushMs: 0 });
+    scan.prioritize([inner]);
+    await vi.waitFor(() => expect(scan.snapshot().metadata[inner]).toBeDefined());
+    h.open();
+    await scan.done;
+    expect(Object.keys(scan.snapshot().metadata)).toEqual(['/mnt/c/home.mdx']);
+    expect(scan.isSettled(inner)).toBe(true);
+  });
+
+  it.each([
+    ['succeeds', (r: (s: string) => void) => r(entry('Report'))],
+    ['fails', (_r: (s: string) => void, j: (e: Error) => void) => j(new Error('EIO'))],
+  ])('a priority read still in flight when the listing lands adds nothing when it %s', async (_, settle) => {
+    const base = fakeFs(files);
+    let land!: () => void;
+    const fs: ScanFs = {
+      readdir: base.readdir,
+      readFile: (p, e) =>
+        p === inner ? new Promise<string>((r, j) => (land = () => settle(r, j))) : base.readFile(p, e),
+    };
+    const scan = createCorpusScan('/mnt/c', fs, { flushMs: 0 });
+    scan.prioritize([inner]);
+    await vi.waitFor(() => expect(scan.snapshot().status).toBe('reading'));
+    land();
+    await scan.done;
+    expect(Object.keys(scan.snapshot().metadata)).toEqual(['/mnt/c/home.mdx']);
+    expect(scan.isSettled(inner)).toBe(true);
+    expect(scan.readFailure(inner)).toBeNull();
+  });
+
+  it('refresh reads nothing under a nested bundle, during the listing or after it', async () => {
+    const h = heldListing();
+    const scan = createCorpusScan('/mnt/c', h.fs, { flushMs: 0 });
+    scan.refresh([inner]);
+    h.open();
+    await scan.done;
+    scan.refresh([inner]);
+    await new Promise((r) => setTimeout(r, 5));
+    expect(h.readFile.mock.calls.map(([p]) => p)).not.toContain(inner);
+    expect(inner in scan.snapshot().metadata).toBe(false);
   });
 });
 

@@ -14,7 +14,7 @@ const DISK_ROOT = join(process.cwd(), 'content') + '/';
 /** The real corpus's listing, rebased to the fork's `/app/content/` keys, as an index of
  *  unread rows — exactly what the scan publishes when its listing finishes. */
 async function listedIndex(): Promise<Record<string, Record<string, unknown>>> {
-  const paths = await listCorpusFiles(DISK_ROOT, nodeFs as unknown as ScanFs);
+  const { entries: paths } = await listCorpusFiles(DISK_ROOT, nodeFs as unknown as ScanFs);
   return Object.fromEntries(paths.map((p) => [APP_CONTENT_ROOT + p.slice(DISK_ROOT.length), {}]));
 }
 

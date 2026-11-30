@@ -22,6 +22,9 @@ import { getContentRoot, isDispatched } from './contentRoot';
 export const APP_PREFIX = '/app';
 export const FILES_PREFIX = '/files';
 
+/** The marker file by which a directory declares itself a bundle. */
+export const BUNDLE_MARKER = 'immediately.run.json';
+
 /** Where this instance's corpus lives — `/app/content/` for a fork, the delegated
  *  directory for a dispatched viewer. A FUNCTION, not a constant: see
  *  [[contentRoot]] for why capturing it at module scope is the bug it replaces. */
