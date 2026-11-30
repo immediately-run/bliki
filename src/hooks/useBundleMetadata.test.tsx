@@ -55,7 +55,7 @@ describe('useBundleMetadata during the listing (R3-1090)', () => {
   it('a fork (null root) stays idle with no map and no scan', async () => {
     const p = probe(null);
     await act(async () => {});
-    expect(p.current).toEqual({ status: 'idle', metadata: null, scan: null });
+    expect(p.current).toEqual({ status: 'idle', metadata: null, nestedBundles: [], scan: null });
     p.unmount();
   });
 });
