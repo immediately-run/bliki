@@ -36,7 +36,12 @@ export default function PageView() {
   if (directory.status === 'checking') return <div className="grove-state" data-state="checking" />;
   if (directory.status === 'ready') return <DirectoryView />;
 
-  // The file exists, in a bundle of its own: neither "doesn't exist" nor "Create it" is true.
+  const backHome = (
+    <Link className="btn-ghost" href="/" onClick={followLinkOnClick(follow, { key: homeKey(), href: '/', from: entryKey })}><Icon name="chevron-right" /> Back to home</Link>
+  );
+
+  // Another bundle's path: this index cannot say whether the page exists there, and it is
+  // not this wiki's to create.
   if (nestedBundle !== null) {
     return (
       <div className="grove-state">
@@ -44,7 +49,7 @@ export default function PageView() {
         <h2>This page is in another bundle, <code>{keyToHref(nestedBundle)}</code>.</h2>
         {isRepoLoadDispatch() ? <p>Reload to open that bundle.</p> : null}
         <div className="grove-state__actions">
-          <Link className="btn-ghost" href="/" onClick={followLinkOnClick(follow, { key: homeKey(), href: '/', from: entryKey })}><Icon name="chevron-right" /> Back to home</Link>
+          {backHome}
         </div>
       </div>
     );
@@ -60,7 +65,7 @@ export default function PageView() {
           {suggestion ? <> Did you mean <Link className="grove-wikilink" data-state="ok" href={keyToHref(suggestion)} onClick={followLinkOnClick(follow, { key: suggestion, href: keyToHref(suggestion), from: entryKey })}>{crumb(suggestion)}</Link>?</> : null}
         </p>
         <div className="grove-state__actions">
-          <Link className="btn-ghost" href="/" onClick={followLinkOnClick(follow, { key: homeKey(), href: '/', from: entryKey })}><Icon name="chevron-right" /> Back to home</Link>
+          {backHome}
           {writable ? (
             <>
             <button

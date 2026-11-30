@@ -21,8 +21,8 @@ const { promises: nodeFs } = createRequire(import.meta.url)('node:fs') as typeof
 const ROOT = `${join(__dirname, '../lib/__fixtures__/nested-bundles')}/`;
 const HOME = `${ROOT}home.mdx`;
 
-async function render(node: ReactNode): Promise<HTMLElement> {
-  setContentRoot(ROOT, { via: 'repo-load' });
+async function render(node: ReactNode, via: 'repo-load' | 'task' = 'repo-load'): Promise<HTMLElement> {
+  setContentRoot(ROOT, { via });
   const scan = createCorpusScan(ROOT, nodeFs as unknown as ScanFs, { flushMs: 0 });
   await scan.done;
   const { metadata, nestedBundles } = scan.snapshot();
@@ -65,13 +65,14 @@ describe('a link into a nested bundle', () => {
 });
 
 describe('a page in a nested bundle', () => {
-  const page = (entryKey: string) =>
+  const page = (entryKey: string, via?: 'repo-load' | 'task') =>
     render(
       <GroveShellContext.Provider
         value={{ entryKey, missing: true, writable: true, openEditor: () => {}, directory: { status: 'none' } } as unknown as GroveShell}
       >
         <PageView />
       </GroveShellContext.Provider>,
+      via,
     );
 
   it('is named as another bundle\'s, with nothing offering to create it', async () => {
@@ -79,6 +80,12 @@ describe('a page in a nested bundle', () => {
     expect(el.textContent).toContain('This page is in another bundle, /startup-credits/.');
     expect(el.textContent).not.toContain('Create it');
     expect(el.textContent).not.toContain('doesn’t exist');
+  });
+
+  it('offers a reload only where the host loaded the repo, never in a task callee', async () => {
+    const inner = `${ROOT}startup-credits/home.mdx`;
+    expect((await page(inner)).textContent).toContain('Reload to open that bundle.');
+    expect((await page(inner, 'task')).textContent).not.toContain('Reload');
   });
 
   it('a page missing from this bundle keeps the 404', async () => {

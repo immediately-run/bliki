@@ -48,8 +48,9 @@ export default function WikiLink({ href = '', children, ...rest }: Props) {
   const keys: string[] = queryPaths(q);
   const loaded = keys.length > 0;
 
-  // R3-1406: the index leaves a nested bundle out, so a link into one is not broken. It
-  // keeps its ordinary href; the host opens the inner bundle at that address.
+  // R3-1406: the index leaves a nested bundle out, so it cannot call a link into one broken,
+  // whatever the target names. The link keeps its ordinary href, which is the inner bundle's
+  // own address when loaded.
   const intoNested = useNestedBundleOf(hrefTargetKey(href, currentKey)) !== null;
 
   // Normalize an in-app content href to its canonical metadata key; null for
