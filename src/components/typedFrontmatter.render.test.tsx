@@ -69,7 +69,7 @@ describe('typed frontmatter values render, never throw (3-r3-0)', () => {
 
   it('EntryHeader: a numeric title shows; a map-valued date shows nothing', () => {
     const affordance = { openEditor: () => {}, busy: false, refused: false, hint: null };
-    const html = inEntry(createElement(EntryHeader, { entryKey: KEY, writable: false, mins: 1, affordance } as never));
+    const html = inEntry(createElement(EntryHeader, { entryKey: KEY, writable: false, mins: 1, affordance, printable: false } as never));
     expect(html).toContain('1984');
     expect(html).not.toContain('[object Object]');
   });

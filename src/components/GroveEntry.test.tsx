@@ -238,4 +238,32 @@ describe('GroveEntry (R3-872)', () => {
     expect(marked?.getAttribute('data-entry')).toBe(ENTRY);
     await act(async () => root.unmount());
   });
+
+  it('a read-only stock page offers Print once, and no Edit', async () => {
+    const { container, root } = mount();
+    await renderInto(root, <GroveWiki />);
+    expect(container.querySelectorAll('.grove-print-affordance').length).toBe(1);
+    expect(container.querySelector('.grove-edit-affordance')).toBeNull();
+    await act(async () => root.unmount());
+  });
+
+  it('an entry composed without a shell offers no Print', async () => {
+    const { container, root } = mount();
+    await renderInto(root, <GroveEntry entryKey={ENTRY} frame="none" />);
+    expect(container.querySelector('.grove-entry-header')).toBeTruthy();
+    expect(container.querySelector('.grove-print-affordance')).toBeNull();
+    await act(async () => root.unmount());
+  });
+
+  it('prints in the light polarity and gives the reader theirs back', async () => {
+    const { container, root } = mount();
+    await renderInto(root, <GroveWiki />);
+    const polarity = () => container.querySelector('.grove-root')?.getAttribute('data-theme');
+    expect(polarity()).toBe('dark');
+    act(() => void window.dispatchEvent(new Event('beforeprint')));
+    expect(polarity()).toBe('light');
+    act(() => void window.dispatchEvent(new Event('afterprint')));
+    expect(polarity()).toBe('dark');
+    await act(async () => root.unmount());
+  });
 });

@@ -4,6 +4,7 @@ import { EDIT_REFUSED_NOTICE } from '../lib/shell';
 import { crumb } from '../lib/wiki';
 import Icon from './Icon';
 import InlineProse from './InlineProse';
+import PrintAction from './PrintAction';
 import { displayText, visibleTags } from '../lib/displayText';
 
 // The entry's header block: breadcrumb, title (optional gradient), meta row
@@ -22,6 +23,7 @@ export default function EntryHeader({
   writable,
   mins,
   affordance,
+  printable,
 }: {
   entryKey: string;
   writable: boolean;
@@ -30,6 +32,9 @@ export default function EntryHeader({
    *  stock page, self-derived standalone), never read off a context here, so the
    *  header renders inside any entry composition. */
   affordance: EntryHeaderAffordance;
+  /** Whether this header offers Print. Printing prints the page, so only the entry the
+   *  page is for offers it. */
+  printable: boolean;
 }) {
   const { openEditor, busy: editBusy, refused: editRefused, hint: editHint } = affordance;
   const meta = useFileMetadata(entryKey) as any;
@@ -51,24 +56,27 @@ export default function EntryHeader({
         {tags.map((t) => (
           <span key={t} className="grove-tag">#{t}</span>
         ))}
-        {writable && (
-          <>
-            <button
-              className="grove-edit-affordance"
-              data-busy={editBusy ? '1' : '0'}
-              title={editHint}
-              onClick={() => openEditor(entryKey)}
-            >
-              <Icon name="pencil" />
-              {editBusy ? 'Opening editor…' : 'Edit'}
-            </button>
-            {editRefused && (
+        {printable || writable ? (
+          <div className="grove-entry-actions">
+            {printable ? <PrintAction /> : null}
+            {writable ? (
+              <button
+                className="grove-edit-affordance"
+                data-busy={editBusy ? '1' : '0'}
+                title={editHint}
+                onClick={() => openEditor(entryKey)}
+              >
+                <Icon name="pencil" />
+                {editBusy ? 'Opening editor…' : 'Edit'}
+              </button>
+            ) : null}
+            {writable && editRefused ? (
               <span className="grove-edit-refused" role="status">
                 {EDIT_REFUSED_NOTICE}
               </span>
-            )}
-          </>
-        )}
+            ) : null}
+          </div>
+        ) : null}
       </div>
     </header>
   );

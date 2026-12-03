@@ -8,6 +8,7 @@ const PATHS: Record<string, string> = {
   search: 'M21 21l-4.34-4.34M17 11a6 6 0 11-12 0 6 6 0 0112 0z',
   plus: 'M5 12h14M12 5v14',
   pencil: 'M21.17 6.83l-3-3L4 18l-1 4 4-1zM14.5 6.5l3 3',
+  printer: 'M6 9V3h12v6M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2M6 14h12v7H6z',
   send: 'M12 19V5M5 12l7-7 7 7',
   x: 'M18 6L6 18M6 6l12 12',
   'chevron-right': 'M9 6l6 6-6 6',
