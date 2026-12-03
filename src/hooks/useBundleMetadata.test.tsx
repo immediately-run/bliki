@@ -9,15 +9,15 @@ import { useBundleMetadata, type BundleIndex } from './useBundleMetadata';
 
 // readdir holds forever: the walk never finishes, so the listing stays open.
 // (Declared inside the hoisted factory — vi.mock hoists above top-level consts.)
-const { readFile, neverList } = vi.hoisted(() => ({
-  readFile: vi.fn(),
-  neverList: () => new Promise<never>(() => {}),
-}));
+const { readFile, readdir, neverList } = vi.hoisted(() => {
+  const neverList = () => new Promise<never>(() => {});
+  return { readFile: vi.fn(), readdir: vi.fn<(dir: string) => Promise<unknown>>(neverList), neverList };
+});
 vi.mock('fs', () => ({
-  default: { promises: { readFile: (...a: unknown[]) => readFile(...a), readdir: neverList } },
+  default: { promises: { readFile: (...a: unknown[]) => readFile(...a), readdir: (d: string) => readdir(d) } },
 }));
 (globalThis as { __sandpackSharedFs?: unknown }).__sandpackSharedFs = {
-  promises: { readFile: (...a: unknown[]) => readFile(...a), readdir: neverList },
+  promises: { readFile: (...a: unknown[]) => readFile(...a), readdir: (d: string) => readdir(d) },
 };
 
 function probe(root: string | null): { current: BundleIndex | null; unmount: () => void } {
@@ -52,10 +52,27 @@ describe('useBundleMetadata during the listing (R3-1090)', () => {
     p.unmount();
   });
 
+  it('hands on the bundles the listing found nested in this one (R3-1406)', async () => {
+    const file = (name: string) => ({ name, isDirectory: () => false });
+    readdir.mockImplementation(async (dir) =>
+      dir === '/mnt/c/'
+        ? [file('home.mdx'), { name: 'report', isDirectory: () => true }]
+        : [file('immediately.run.json'), file('home.mdx')],
+    );
+    readFile.mockResolvedValue('{"opensWith":{"task":"open-wiki"}}');
+    const p = probe('/mnt/c');
+    await act(async () => {
+      await vi.waitFor(() => expect(p.current?.status).toBe('complete'));
+    });
+    expect(p.current?.nestedBundles).toEqual(['/mnt/c/report/']);
+    p.unmount();
+    readdir.mockImplementation(neverList);
+  });
+
   it('a fork (null root) stays idle with no map and no scan', async () => {
     const p = probe(null);
     await act(async () => {});
-    expect(p.current).toEqual({ status: 'idle', metadata: null, scan: null });
+    expect(p.current).toEqual({ status: 'idle', metadata: null, nestedBundles: [], scan: null });
     p.unmount();
   });
 });

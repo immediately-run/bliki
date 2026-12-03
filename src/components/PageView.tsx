@@ -2,6 +2,8 @@ import { Link } from '@immediately-run/sdk';
 import { useShell, EDIT_REFUSED_NOTICE } from '../lib/shell';
 import { keyToHref, keyToRepoRel, homeKey } from '../lib/content';
 import { crumb } from '../lib/wiki';
+import { isRepoLoadDispatch } from '../lib/contentRoot';
+import { useNestedBundleOf } from '../lib/nestedBundles';
 import { useHeadingFragmentUrl } from '../hooks/useHeadingFragmentUrl';
 import { useFollowLink } from '../hooks/useFollowLink';
 import { followLinkOnClick } from '../lib/navigationPolicy';
@@ -21,6 +23,7 @@ export default function PageView() {
   const { entryKey, missing, suggestion, writable, openEditor, editBusy, editRefused, editHint, directory } =
     useShell();
   const follow = useFollowLink();
+  const nestedBundle = useNestedBundleOf(missing ? entryKey : null);
 
   // The reading view owns the headings, so it owns the outgoing half of deep
   // linking: same-page heading navigation writes the fragment into the host's
@@ -33,6 +36,25 @@ export default function PageView() {
   if (directory.status === 'checking') return <div className="grove-state" data-state="checking" />;
   if (directory.status === 'ready') return <DirectoryView />;
 
+  const backHome = (
+    <Link className="btn-ghost" href="/" onClick={followLinkOnClick(follow, { key: homeKey(), href: '/', from: entryKey })}><Icon name="chevron-right" /> Back to home</Link>
+  );
+
+  // Another bundle's path: this index cannot say whether the page exists there, and it is
+  // not this wiki's to create.
+  if (nestedBundle !== null) {
+    return (
+      <div className="grove-state">
+        <div className="grove-state__art" />
+        <h2>This page is in another bundle, <code>{keyToHref(nestedBundle)}</code>.</h2>
+        {isRepoLoadDispatch() ? <p>Reload to open that bundle.</p> : null}
+        <div className="grove-state__actions">
+          {backHome}
+        </div>
+      </div>
+    );
+  }
+
   if (missing) {
     return (
       <div className="grove-state">
@@ -43,7 +65,7 @@ export default function PageView() {
           {suggestion ? <> Did you mean <Link className="grove-wikilink" data-state="ok" href={keyToHref(suggestion)} onClick={followLinkOnClick(follow, { key: suggestion, href: keyToHref(suggestion), from: entryKey })}>{crumb(suggestion)}</Link>?</> : null}
         </p>
         <div className="grove-state__actions">
-          <Link className="btn-ghost" href="/" onClick={followLinkOnClick(follow, { key: homeKey(), href: '/', from: entryKey })}><Icon name="chevron-right" /> Back to home</Link>
+          {backHome}
           {writable ? (
             <>
             <button

@@ -18,10 +18,17 @@
 // Pages site and therefore no sidecar BY DESIGN (publishing one would publish the corpus),
 // so the scan is not a fallback for the pilot — it is the only path. Wiring the sidecar as a
 // fast path is additive and belongs with R3-168.
+//
+// **A nested bundle is opaque.** A subdirectory carrying its own marker file is another
+// bundle: the host opens it in its own right, with its own components and layouts, so none
+// of its files belong in this index. The nested bundles are found once, by the listing; a
+// marker created mid-session takes effect on the next load.
 
 import type { Frontmatter } from './frontmatter';
 import { parseFrontmatter } from './frontmatter';
+import { BUNDLE_MARKER } from './content';
 import { collectHeadings } from '@immediately-run/sdk';
+import { nestedBundleOf } from './nestedBundles';
 import { FRONTMATTER_REJECTED } from './renderMode';
 
 /** The metadata map shape the SDK hooks read (`FilesMetadata`). */
@@ -53,10 +60,31 @@ const ENTRY_RE = /\.mdx?$/;
 /** Directories never worth walking in a content mount. */
 const SKIP_DIRS = new Set(['.git', 'node_modules', '.immediately.run']);
 
-/** Every entry path under `root`, absolute and sorted. Sibling directories are walked
- *  concurrently: the listing is on the path to first paint, and it reads no file bodies. */
-export async function listCorpusFiles(root: string, fs: ScanFs, maxDepth = 12): Promise<string[]> {
-  const out: string[] = [];
+export interface CorpusListing {
+  /** Every entry path under the root, absolute and sorted, nested bundles excluded. */
+  entries: string[];
+  /** The outermost nested bundles: absolute directory paths, trailing slash, sorted. */
+  nestedBundles: string[];
+}
+
+/** Whether the marker file at `path` declares a bundle, by the host's definition: any
+ *  non-blank content does, malformed included. An unreadable one is treated as declaring. */
+async function declaresBundle(path: string, fs: ScanFs): Promise<boolean> {
+  try {
+    return (await fs.readFile(path, 'utf8')).trim() !== '';
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.warn(`[grove] could not read ${path}, leaving its directory out: ${message}`);
+    return true;
+  }
+}
+
+/** List the corpus under `root`, stopping at every nested bundle. Sibling directories are
+ *  walked concurrently: the listing is on the path to first paint, and the only bodies it
+ *  reads are the markers of subdirectories that carry one. */
+export async function listCorpusFiles(root: string, fs: ScanFs, maxDepth = 12): Promise<CorpusListing> {
+  const entries: string[] = [];
+  const nestedBundles: string[] = [];
   const walk = async (dir: string, depth: number): Promise<void> => {
     if (depth > maxDepth) return;
     let items: Array<{ name: string; isDirectory(): boolean }>;
@@ -65,18 +93,24 @@ export async function listCorpusFiles(root: string, fs: ScanFs, maxDepth = 12): 
     } catch {
       return; // an unreadable directory is not a corpus error — it contributes nothing
     }
+    // The root's own marker declares THIS bundle, so it never stops the walk.
+    const marked = depth > 0 && items.some((it) => it.name === BUNDLE_MARKER && !it.isDirectory());
+    if (marked && (await declaresBundle(`${dir}${BUNDLE_MARKER}`, fs))) {
+      nestedBundles.push(dir);
+      return;
+    }
     const dirs: string[] = [];
     for (const it of items) {
       if (it.isDirectory()) {
         if (!SKIP_DIRS.has(it.name)) dirs.push(`${dir}${it.name}/`);
       } else if (ENTRY_RE.test(it.name)) {
-        out.push(`${dir}${it.name}`);
+        entries.push(`${dir}${it.name}`);
       }
     }
     await Promise.all(dirs.map((d) => walk(d, depth + 1)));
   };
   await walk(root.endsWith('/') ? root : `${root}/`, 0);
-  return out.sort();
+  return { entries: entries.sort(), nestedBundles: nestedBundles.sort() };
 }
 
 /** One entry's index row: its frontmatter, plus the additive headings index extension
@@ -112,6 +146,8 @@ export interface CorpusScanSnapshot {
    *  existence and link resolution are right from the first render; whether a row has been
    *  READ is `isSettled`'s question, never the row's. */
   metadata: CorpusMetadata;
+  /** `CorpusListing.nestedBundles`; empty until the listing has landed. */
+  nestedBundles: readonly string[];
 }
 
 /** The part of a scan the wiki's entry gate needs. The fork packaging's index is complete
@@ -187,9 +223,10 @@ export function createCorpusScan(root: string, fs: ScanFs, opts: CorpusScanOptio
   const deferred = new Set<string>();
   const base = root.endsWith('/') ? root : `${root}/`;
   let listed: Set<string> | null = null;
+  let nested: readonly string[] = []; // known once the listing has landed
   let queue: string[] = [];
   let status: CorpusScanStatus = 'listing';
-  let snap: CorpusScanSnapshot = { status, metadata: {} };
+  let snap: CorpusScanSnapshot = { status, metadata: {}, nestedBundles: nested };
   let active = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
   let disposed = false;
@@ -206,7 +243,7 @@ export function createCorpusScan(root: string, fs: ScanFs, opts: CorpusScanOptio
     if (disposed) return;
     for (const key of read) settled.add(key);
     read.clear();
-    snap = { status, metadata: { ...rows } };
+    snap = { status, metadata: { ...rows }, nestedBundles: nested };
     for (const listener of [...listeners]) listener();
   };
   const schedule = (): void => {
@@ -218,11 +255,16 @@ export function createCorpusScan(root: string, fs: ScanFs, opts: CorpusScanOptio
     resolveDone();
   };
 
+  const inNestedBundle = (path: string): boolean => nestedBundleOf(path, nested) !== null;
   const readOne = async (path: string): Promise<void> => {
     try {
-      rows[path] = rowFor(await fs.readFile(path, 'utf8'));
+      const row = rowFor(await fs.readFile(path, 'utf8'));
+      // A priority read can outlast the listing that found its path in a nested bundle.
+      if (inNestedBundle(path)) return;
+      rows[path] = row;
       failures.delete(path);
     } catch (err) {
+      if (inNestedBundle(path)) return;
       delete rows[path];
       // A file that is gone is not a failed read: a refresh after a transient failure and a
       // delete must not keep reporting the old failure (R3-1373 review, 1-A-1).
@@ -273,9 +315,9 @@ export function createCorpusScan(root: string, fs: ScanFs, opts: CorpusScanOptio
       else schedule();
     });
   };
-  /** An entry path under `root`, outside every skipped directory. */
+  /** An entry path under `root`, outside every skipped directory and nested bundle. */
   const isCorpusEntry = (path: string): boolean => {
-    if (!path.startsWith(base) || !ENTRY_RE.test(path)) return false;
+    if (!path.startsWith(base) || !ENTRY_RE.test(path) || inNestedBundle(path)) return false;
     return !path
       .slice(base.length)
       .split('/')
@@ -291,9 +333,14 @@ export function createCorpusScan(root: string, fs: ScanFs, opts: CorpusScanOptio
   };
 
   void listCorpusFiles(root, fs)
-    .then((paths) => {
+    .then(({ entries: paths, nestedBundles }) => {
       if (disposed) return;
       listed = new Set(paths);
+      nested = nestedBundles;
+      // Drop whatever a priority read brought in before the nested bundles were known.
+      for (const key of Object.keys(rows)) if (inNestedBundle(key)) delete rows[key];
+      for (const key of [...failures.keys()]) if (inNestedBundle(key)) failures.delete(key);
+      for (const key of [...settled]) if (inNestedBundle(key)) settled.delete(key);
       // Never clobber a row a priority read already filled (review round 1, both
       // passes): `rows[path] = {}` here would empty it while isSettled stays true,
       // and `started` keeps the key out of the queue, so the wipe would be final.
@@ -305,7 +352,7 @@ export function createCorpusScan(root: string, fs: ScanFs, opts: CorpusScanOptio
       // A refresh that waited for the listing: a queued key is read by the pool anyway;
       // anything else (new since the walk, or read early by a priority read) is re-read.
       // Before the pump, so the pool never starts a key this is about to read.
-      for (const path of deferred) if (!queue.includes(path)) refreshOne(path);
+      for (const path of deferred) if (isCorpusEntry(path) && !queue.includes(path)) refreshOne(path);
       deferred.clear();
       publish();
       pump();

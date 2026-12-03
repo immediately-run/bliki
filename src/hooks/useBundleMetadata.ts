@@ -32,11 +32,13 @@ export interface BundleIndex {
   /** Null only for a fork (and before the scan starts). During the listing it is the
    *  live, partial map. */
   metadata: CorpusMetadata | null;
+  /** The bundles nested inside this one, once the listing has landed. */
+  nestedBundles: readonly string[];
   /** The running scan, for the entry gate. Null for a fork and before the scan starts. */
   scan: CorpusScan | null;
 }
 
-const LISTING: CorpusScanSnapshot = { status: 'listing', metadata: {} };
+const LISTING: CorpusScanSnapshot = { status: 'listing', metadata: {}, nestedBundles: [] };
 const noSubscribe = () => () => undefined;
 const listingSnapshot = () => LISTING;
 
@@ -67,10 +69,10 @@ export function useBundleMetadata(root: string | null): BundleIndex {
   const scan = owned && owned.root === root ? owned.scan : null;
   const snap = useSyncExternalStore(scan ? scan.subscribe : noSubscribe, scan ? scan.snapshot : listingSnapshot);
 
-  if (!root) return { status: 'idle', metadata: null, scan: null };
+  if (!root) return { status: 'idle', metadata: null, nestedBundles: LISTING.nestedBundles, scan: null };
   // R3-1090: the PARTIAL map is handed on during the listing too — the scan publishes
   // a priority-read row mid-walk (a wanted key settles → publish), and the entry gate
   // is what waits, not the whole wiki. The map is `{}` until the first publish; every
   // consumer re-derives on identity, as before.
-  return { status: snap.status, metadata: snap.metadata, scan };
+  return { status: snap.status, metadata: snap.metadata, nestedBundles: snap.nestedBundles, scan };
 }

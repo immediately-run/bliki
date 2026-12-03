@@ -33,13 +33,10 @@
 import { useEffect, useState } from 'react';
 import fs from 'fs';
 import { parseCorpusComponents, type RejectedComponent } from '../lib/corpusComponents';
-import { homeKeyUnder } from '../lib/content';
+import { BUNDLE_MARKER, homeKeyUnder } from '../lib/content';
 import { evaluateModule } from '../lib/moduleEvaluation';
 import { parseFrontmatter } from '../lib/frontmatter';
 import { resolveSafeRender } from '../lib/renderMode';
-
-/** The marker file a corpus uses to declare itself content (and now its vocabulary). */
-const MARKER = 'immediately.run.json';
 
 export interface ContentComponents {
   /** `idle` — no corpus root yet, nothing to do · `loading` — hold the render, the
@@ -78,7 +75,7 @@ async function loadDeclared(root: string): Promise<Omit<ContentComponents, 'stat
   const base = root.endsWith('/') ? root : `${root}/`;
   let marker: unknown;
   try {
-    marker = JSON.parse(await fs.promises.readFile(`${base}${MARKER}`, 'utf8'));
+    marker = JSON.parse(await fs.promises.readFile(`${base}${BUNDLE_MARKER}`, 'utf8'));
   } catch {
     // No marker, or unreadable/malformed JSON. Both mean "this corpus declares no
     // components" — the overwhelmingly common case, and not worth a notice.
