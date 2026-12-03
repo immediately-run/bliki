@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useMetadataQuery } from '@immediately-run/sdk';
 import type { Metadata } from '@immediately-run/sdk';
-import { contentDir, keyToHref } from '../lib/content';
+import { keyToHref } from '../lib/content';
 import { useEntryKey } from '../hooks/useEntryKey';
 import { useFollowLink } from '../hooks/useFollowLink';
 import { followLinkOnClick } from '../lib/navigationPolicy';
@@ -10,28 +10,8 @@ import { plainLabel } from '../lib/queries';
 import InlineProse from './InlineProse';
 import type { SidebarRecord } from '../lib/queries';
 import Icon from './Icon';
-
-interface TreeNode {
-  name: string;
-  key?: string; // leaf entry key
-  title?: string;
-  children: Record<string, TreeNode>;
-}
-
-function insert(root: TreeNode, key: string, title: string) {
-  const rel = key.replace(contentDir(), '').replace(/\.mdx?$/, '');
-  const parts = rel.split('/');
-  let node = root;
-  parts.forEach((part, i) => {
-    const leaf = i === parts.length - 1;
-    node.children[part] = node.children[part] || { name: part, children: {} };
-    node = node.children[part];
-    if (leaf) {
-      node.key = key;
-      node.title = title;
-    }
-  });
-}
+import { buildSidebarTree, sortedChildKeys } from '../lib/sidebarTree';
+import type { TreeNode } from '../lib/sidebarTree';
 
 function hasDescendant(node: TreeNode, key: string): boolean {
   return Object.values(node.children).some((c) => c.key === key || hasDescendant(c, key));
@@ -51,7 +31,7 @@ function folderRowId(dirPath: string, name: string): string {
 /** The FIRST rendered row under a node (children in sorted order): the top
  *  child itself — a folder's button, or a leaf's link. */
 function firstRowIdOf(node: TreeNode, dirPath: string): string | null {
-  const childKeys = Object.keys(node.children).sort();
+  const childKeys = sortedChildKeys(node);
   if (!childKeys.length) return node.key ?? null;
   const first = node.children[childKeys[0]];
   return first.key ?? folderRowId(dirPath, first.name);
@@ -74,7 +54,7 @@ function Branch({
   dirPath: string;
   stopRowId: string | null;
 }) {
-  const childKeys = Object.keys(node.children).sort();
+  const childKeys = sortedChildKeys(node);
   const isFolder = childKeys.length > 0;
   const containsCurrent = !!currentKey && (node.key === currentKey || hasDescendant(node, currentKey));
   const [open, setOpen] = useState(depth < 1 || containsCurrent);
@@ -151,27 +131,27 @@ export default function Sidebar() {
   const q = useMetadataQuery<Metadata, SidebarRecord>(sidebarQuery);
   const rows: SidebarRecord[] = Array.isArray(q) ? q : [];
 
-  const rowsKey = rows.map((r) => r.path).join('|');
+  // Keyed on the RECORDS, not on their paths. A dispatched corpus scan publishes every
+  // path as an empty row first and fills titles in as files are read, so a paths-only key
+  // kept the file-name labels of that first publish for the whole session. The SDK keeps
+  // the array's identity while nothing in it changed, so this rebuilds only on a change.
   const { tree, sections } = useMemo(() => {
-    const root: TreeNode = { name: '', children: {} };
     const secs: { key: string; label: string }[] = [];
     rows.forEach(({ path, title, tags, nav }) => {
-      insert(root, path, title);
       if (tags.includes('ui/sidebar')) secs.push({ key: path, label: plainLabel(nav || title || path) });
     });
-    return { tree: root, sections: secs };
+    return { tree: buildSidebarTree(rows), sections: secs };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rowsKey]);
+  }, [q]);
 
-  const topKeys = Object.keys(tree.children).sort();
+  const topKeys = sortedChildKeys(tree);
 
   // The roving tab stop: the current entry's own row (its branch opens by
   // construction), else the tree's first rendered row.
   const stopRowId = useMemo(() => {
     if (currentKey && treeHoldsKey(tree, currentKey)) return currentKey;
     return firstRowIdOf(tree, '');
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rowsKey, currentKey]);
+  }, [tree, currentKey]);
 
   // The tree's keyboard controller (R3-608): Up/Down/Home/End walk the
   // RENDERED rows in DOM order; Right/Left expand/collapse by delegating to

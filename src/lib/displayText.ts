@@ -28,3 +28,15 @@ export function textList(v: unknown): string[] {
 export function visibleTags(meta: { tags?: unknown } | null | undefined): string[] {
   return textList(meta?.tags).filter((t) => !t.startsWith('ui/'));
 }
+
+/** An entry's `order` as a sort position: a finite number, or a string that is one
+ *  (`order: "3"`). Anything else is no position at all, so it sorts after every entry
+ *  that has one instead of poisoning the comparison with `NaN`. */
+export function entryOrder(v: unknown): number | undefined {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : undefined;
+  if (typeof v === 'string' && v.trim() !== '') {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : undefined;
+  }
+  return undefined;
+}

@@ -869,6 +869,26 @@ button.gs-tree__row {
   padding: 1px 6px;
   color: var(--accent-3);
 }
+/* A fenced code block in an entry body. Markdown emits a bare `pre > code` on both
+   render paths (compiled and safe), so this is the rule that boxes it: the
+   `.grove-codeblock` look, and a long line scrolls INSIDE the block instead of
+   running out of the column under the "On this page" rail. */
+.grove-prose pre {
+  max-width: 100%;
+  overflow-x: auto;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-shape);
+  padding: 14px 16px;
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink);
+}
+.grove-prose pre>code {
+  font: inherit;
+  white-space: pre;
+}
 .grove-prose a.mdlink {
   color: var(--accent);
   border-bottom: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
