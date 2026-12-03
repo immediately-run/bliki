@@ -133,3 +133,39 @@ describe('Sidebar tree navigation (R3-608)', () => {
     });
   });
 });
+
+// dibber docs, 2026-12-03: a dispatched corpus scan publishes every path as an EMPTY row
+// first and fills titles in as the files are read. The tree was memoized on paths alone,
+// so the second publish (same paths, titles now present) never rebuilt it and every row
+// kept its file name. Same paths, new records → new labels, in `order`.
+describe('Sidebar labels follow the index as rows fill in', () => {
+  const navWith = (filesMetadata: Record<string, object>) => ({ ...NAV, filesMetadata });
+  const labels = (container: HTMLElement) => rows(container).map((r) => r.textContent?.trim());
+
+  it('a title that arrives after the path relabels the row, and `order` sorts the rows', async () => {
+    const empty = {
+      '/app/content/guide.md': {},
+      '/app/content/home.mdx': {},
+      '/app/content/install.md': {},
+    };
+    const filled = {
+      '/app/content/guide.md': { title: 'Guide', order: 1 },
+      '/app/content/home.mdx': { title: 'Dibber', order: 0 },
+      '/app/content/install.md': { title: 'Install', order: 2 },
+    };
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container);
+    const render = (files: Record<string, object>) =>
+      root.render(
+        <TinkerableContext.Provider value={navWith(files) as never}>
+          <Sidebar />
+        </TinkerableContext.Provider>,
+      );
+    await act(async () => render(empty));
+    expect(labels(container)).toEqual(['guide', 'home', 'install']);
+    await act(async () => render(filled));
+    expect(labels(container)).toEqual(['Dibber', 'Guide', 'Install']);
+    await act(async () => root.unmount());
+  });
+});

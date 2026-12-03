@@ -12,7 +12,7 @@
 
 import { isContentEntry } from './content';
 import { plainProse } from '@immediately-run/mdx-plugins';
-import { displayText, textList, visibleTags } from './displayText';
+import { displayText, entryOrder, textList, visibleTags } from './displayText';
 
 /** A nav item derived from `ui/nav` frontmatter. */
 export type NavRecord = {
@@ -25,7 +25,7 @@ export type NavRecord = {
 export function navQuery(fm: Record<string, any>): NavRecord[] {
   return Object.keys(fm)
     .filter((p) => isContentEntry(p) && textList(fm[p]?.tags).includes('ui/nav'))
-    .sort((a, b) => (fm[a].order ?? 999) - (fm[b].order ?? 999))
+    .sort((a, b) => (entryOrder(fm[a]?.order) ?? 999) - (entryOrder(fm[b]?.order) ?? 999))
     .map((p) => ({ path: p, label: plainLabel(displayText(fm[p]?.nav) || displayText(fm[p]?.title) || '') }));
 }
 
@@ -90,6 +90,8 @@ export type SidebarRecord = {
   title: string;
   tags: string[];
   nav: string;
+  /** The entry's `order`, when it has a usable one; the tree sorts by it. */
+  order?: number;
 };
 
 /** Every content entry, for the sidebar tree + its `ui/sidebar` sections. */
@@ -101,6 +103,7 @@ export function sidebarQuery(fm: Record<string, any>): SidebarRecord[] {
       title: displayText(fm[p]?.title) || '',
       tags: textList(fm[p]?.tags),
       nav: displayText(fm[p]?.nav) || '',
+      order: entryOrder(fm[p]?.order),
     }));
 }
 
