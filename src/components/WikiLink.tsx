@@ -20,6 +20,7 @@ import { useEntryKey } from '../hooks/useEntryKey';
 import { useFollowLink } from '../hooks/useFollowLink';
 import { followLinkOnClick } from '../lib/navigationPolicy';
 import Icon from './Icon';
+import OutwardLink from './OutwardLink';
 
 interface Props {
   href?: string;
@@ -124,16 +125,11 @@ export default function WikiLink({ href = '', children, ...rest }: Props) {
       );
     }
     if (kind !== 'content') {
-      const web = /^https?:/i.test(href);
+      // An absolute link leaves through the HOST, never as a sandboxed tab (OutwardLink).
       return (
-        <a
-          className="mdlink"
-          href={href}
-          {...(web ? { target: '_blank', rel: 'noreferrer' } : {})}
-          {...rest}
-        >
+        <OutwardLink href={href} {...rest}>
           {children}
-        </a>
+        </OutwardLink>
       );
     }
     return (

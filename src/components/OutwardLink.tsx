@@ -1,0 +1,44 @@
+import { use } from 'react';
+import type { ReactNode } from 'react';
+import { PlatformLink, openExternal } from '@immediately-run/sdk';
+import { TinkerableContext } from '@immediately-run/sdk/TinkerableContext';
+import { openExternalOnClick, outwardRoute } from '../lib/outwardLink';
+
+interface Props {
+  href: string;
+  children?: ReactNode;
+  className?: string;
+}
+
+const deps = {
+  openExternal,
+  openInBrowser: (url: string) => {
+    window.open(url, '_blank', 'noreferrer');
+  },
+};
+
+/** An absolute link out of the entry: a platform route through the host, an `https:` link
+ *  through the host's confirmation, anything else as authored. See `lib/outwardLink.ts`. */
+export default function OutwardLink({ href, children, className = 'mdlink', ...rest }: Props) {
+  const { outerHref } = use(TinkerableContext);
+  const route = outwardRoute(href, outerHref);
+  if (route.kind === 'platform') {
+    return (
+      <PlatformLink path={route.path} className={className} {...rest}>
+        {children}
+      </PlatformLink>
+    );
+  }
+  const web = /^https?:/i.test(href);
+  return (
+    <a
+      className={className}
+      href={href}
+      {...(web ? { target: '_blank', rel: 'noreferrer' } : {})}
+      onClick={route.kind === 'external' ? openExternalOnClick(href, deps) : undefined}
+      {...rest}
+    >
+      {children}
+    </a>
+  );
+}
